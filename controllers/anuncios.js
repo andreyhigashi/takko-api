@@ -8,7 +8,7 @@ async function listarAnuncios(req, res) {
     .select('*')
     .order('id', { ascending: false });
 
-  // feed público mostra ativos/aprovados; esconde draft, vendido, pausado
+  // feed público mostra ativos/aprovados (inclusive os vendidos, que ficam com a marca vendido=true); esconde draft e pausado
   if (!user_id) query = query.in('status', ['ativo', 'active', 'aprovado']);
 
   if (busca) query = query.ilike('titulo', `%${busca}%`);
@@ -135,7 +135,7 @@ async function marcarVendido(req, res) {
 
   const { error } = await supabase
     .from('anuncios')
-    .update({ status: 'vendido' })
+    .update({ vendido: true }) // o anúncio continua no site, com a marca de vendido
     .eq('id', id);
 
   if (error) return res.status(500).json({ error: error.message });
