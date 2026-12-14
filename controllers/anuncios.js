@@ -1,5 +1,30 @@
 const supabase = require('../lib/supabase');
 
+// Anexa o selo "abaixo da média" (view v_anuncios_selo). Se a consulta falhar, o anúncio sai sem selo.
+async function anexarSelo(anuncios) {
+  const lista = Array.isArray(anuncios) ? anuncios : [anuncios];
+  const ids = lista.map((a) => a.id).filter((id) => id != null);
+  if (!ids.length) return anuncios;
+  try {
+    const { data, error } = await supabase
+      .from('v_anuncios_selo')
+      .select('anuncio_id, abaixo_da_media, pct_abaixo, referencia_p50, familia')
+      .in('anuncio_id', ids);
+    if (error || !data) return anuncios;
+    const porId = new Map(data.map((r) => [r.anuncio_id, r]));
+    lista.forEach((a) => {
+      const r = porId.get(a.id);
+      a.abaixo_da_media = !!(r && r.abaixo_da_media);
+      a.pct_abaixo = r && r.abaixo_da_media ? r.pct_abaixo : null;
+      a.referencia_p50 = r && r.abaixo_da_media ? r.referencia_p50 : null;
+      a.familia_preco = r && r.abaixo_da_media ? r.familia : null;
+    });
+  } catch (e) {
+    console.error('[anexarSelo]', e.message);
+  }
+  return anuncios;
+}
+
 async function listarAnuncios(req, res) {
   const { busca, cidade, preco_min, preco_max, user_id } = req.query;
 
@@ -20,7 +45,7 @@ async function listarAnuncios(req, res) {
   const { data, error } = await query;
 
   if (error) return res.status(500).json({ error: error.message });
-  res.json(data);
+  res.json(await anexarSelo(data));
 }
 
 async function buscarAnuncio(req, res) {
@@ -33,7 +58,7 @@ async function buscarAnuncio(req, res) {
     .single();
 
   if (error) return res.status(404).json({ error: 'Anúncio não encontrado' });
-  res.json(data);
+  res.json(await anexarSelo(data));
 }
 
 async function criarAnuncio(req, res) {
