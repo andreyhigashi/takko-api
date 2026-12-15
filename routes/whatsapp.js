@@ -654,9 +654,13 @@ function extractPrice(text) {
 
 // Parseia "ALERTA CARRETILHA 500" ou "ALERTA CARRETILHA"
 async function handlePriceAlert(from, text) {
-  const parts     = text.replace(/^alerta\s*/i, '').trim().split(/\s+/).filter(Boolean);
+  // mensagens vindas do site trazem "[origem:xxx]"; nesse caso o número final faz parte do modelo, não é preço
+  const origemMatch = text.match(/\[origem:([\w-]+)\]/i);
+  const origem      = origemMatch ? origemMatch[1].toLowerCase() : null;
+  const cleanText   = text.replace(/\[origem:[\w-]+\]/i, '').trim();
+  const parts     = cleanText.replace(/^alerta\s*/i, '').trim().split(/\s+/).filter(Boolean);
   const lastPart  = parts[parts.length - 1];
-  const priceHint = /^\d+$/.test(lastPart) ? parseInt(lastPart, 10) : null;
+  const priceHint = !origem && /^\d+$/.test(lastPart) ? parseInt(lastPart, 10) : null;
   const rawKw     = priceHint !== null
     ? parts.slice(0, -1).join(' ').toLowerCase()
     : parts.join(' ').toLowerCase();
@@ -677,7 +681,7 @@ async function handlePriceAlert(from, text) {
   if (!alertId) {
     const { data: inserted, error } = await supabase
       .from('price_alerts')
-      .insert({ phone: from, keyword, max_price: priceHint })
+      .insert({ phone: from, keyword, max_price: priceHint, origem })
       .select('id')
       .single();
     if (error) {
