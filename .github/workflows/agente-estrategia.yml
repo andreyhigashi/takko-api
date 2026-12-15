@@ -1,8 +1,7 @@
 name: Agente de Estratégia
 
 on:
-  schedule:
-    - cron: '0 8 * * 1'  # 5h BRT toda segunda-feira (8h UTC)
+  # Agendamento pausado: rodar só manualmente (workflow_dispatch)
   workflow_dispatch:       # permite rodar manualmente pelo GitHub
 
 jobs:
