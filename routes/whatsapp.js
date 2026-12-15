@@ -6,6 +6,7 @@ const router   = express.Router();
 const supabase = require('../lib/supabase');
 const { generateListing }                        = require('../services/listingGenerator');
 const { sendWhatsAppMessage }                    = require('../services/whatsappClient');
+const { twilioSignature }                        = require('../middleware/twilioSignature');
 const { sendDraftNotification, sendSellerReply } = require('../services/emailClient');
 
 // ── estado em memória (cache) — persiste no Supabase ─────────────────────────
@@ -199,7 +200,7 @@ router.get('/approve/:id', async (req, res) => {
   `);
 });
 
-router.post('/', async (req, res) => {
+router.post('/', twilioSignature, async (req, res) => {
   res.set('Content-Type', 'text/xml').send('<Response></Response>');
 
   try {
