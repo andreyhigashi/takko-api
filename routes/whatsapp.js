@@ -707,49 +707,10 @@ async function handlePriceAlert(from, text) {
 }
 
 // Notifica buyers com alertas que batem com o anúncio recém-publicado
-async function notifyPriceAlerts({ id, titulo, preco, cidade }) {
-  try {
-    const { data: alerts, error } = await supabase
-      .from('price_alerts')
-      .select('id, phone, keyword, max_price')
-      .eq('active', true)
-      .is('notified_at', null);
-
-    if (error || !alerts || alerts.length === 0) return;
-
-    const tituloLower = (titulo || '').toLowerCase();
-    const matches     = alerts.filter(a => {
-      const keywordMatch = tituloLower.includes(a.keyword.toLowerCase());
-      const priceMatch   = a.max_price === null || preco === null || preco <= a.max_price;
-      return keywordMatch && priceMatch;
-    });
-
-    if (matches.length === 0) return;
-
-    const url = `${SITE_URL}/anuncio/${id}?utm_source=twilio-buyer&utm_medium=whatsapp&utm_campaign=price_alert`;
-    const msg = (keyword) =>
-      `🔔 Apareceu um anúncio que combina com o seu alerta!\n\n` +
-      `🎣 *${titulo}*\n` +
-      `💰 R$ ${Number(preco).toLocaleString('pt-BR')}\n` +
-      `📍 ${cidade || 'Brasil'}\n\n` +
-      `🔗 ${url}\n\n` +
-      `Fale direto com o dono pelo link.`;
-
-    await Promise.all(matches.map(async (alert) => {
-      try {
-        await sendWhatsAppMessage(alert.phone, msg(alert.keyword));
-        await supabase
-          .from('price_alerts')
-          .update({ notified_at: new Date().toISOString() })
-          .eq('id', alert.id);
-        console.log(`[WA price_alert] notificado phone=${alert.phone} keyword="${alert.keyword}" anuncio=${id}`);
-      } catch (e) {
-        console.error(`[WA price_alert] falha ao notificar phone=${alert.phone}:`, e.message);
-      }
-    }));
-  } catch (e) {
-    console.error('[WA price_alert] erro geral em notifyPriceAlerts:', e.message);
-  }
+async function notifyPriceAlerts() {
+  // dispara em segundo plano para não segurar a resposta do webhook
+  require('../services/alertasNotifier').processarAlertas()
+    .catch(e => console.error('[WA price_alert] erro em notifyPriceAlerts:', e.message));
 }
 
 // endpoint admin para testar notificação de price alerts

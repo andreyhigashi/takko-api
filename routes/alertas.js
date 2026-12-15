@@ -1,5 +1,6 @@
 const express  = require('express');
 const supabase = require('../lib/supabase');
+const { processarAlertas } = require('../services/alertasNotifier');
 
 const router = express.Router();
 
@@ -73,6 +74,16 @@ router.post('/', async (req, res) => {
 
   console.log(`[alertas] criado phone=${phone} keyword="${keyword}" max=${maxPrice} origem=${origemLimpa}`);
   res.json({ ok: true });
+});
+
+// chamado pelo pg_cron a cada 5 min; idempotente (cada alerta só notifica uma vez)
+router.post('/processar', async (req, res) => {
+  try {
+    res.json(await processarAlertas());
+  } catch (e) {
+    console.error('[alertas] processar:', e.message);
+    res.status(500).json({ ok: false });
+  }
 });
 
 module.exports = router;
