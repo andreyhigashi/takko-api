@@ -6,6 +6,7 @@ const cors = require('cors');
 const anunciosRouter  = require('./routes/anuncios');
 const uploadRouter    = require('./routes/upload');
 const whatsappRouter  = require('./routes/whatsapp');
+const alertasRouter   = require('./routes/alertas');
 const { sendWhatsAppMessage } = require('./services/whatsappClient');
 
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
@@ -38,6 +39,7 @@ app.get('/sitemap.xml', async (req, res) => {
 });
 app.use('/anuncios', anunciosRouter);
 app.use('/upload', uploadRouter);
+app.use('/alertas', alertasRouter);
 app.use('/webhook/whatsapp', whatsappRouter);
 
 // ── links curtos para grupos WA (/r/:id/:grupo → anuncio com UTM) ──────────────
