@@ -17,11 +17,38 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const auth = () => ({ username: SID(), password: AUTH() });
 const baseUrl = () => `https://api.twilio.com/2010-04-01/Accounts/${SID()}/Messages`;
 
-// Usa template aprovado (obrigatório fora da janela de 24h) quando TWILIO_ALERT_CONTENT_SID existir;
-// sem ele, cai em texto livre (só entrega para quem falou com o robô nas últimas 24h).
+// Template de alerta (Utility) enviado à Meta em 15/12/2026. Só é usado quando a Meta já o aprovou:
+// o servidor consulta o status no Twilio (Content API) e, enquanto não estiver aprovado, cai em texto
+// livre (só entrega para quem falou com o robô nas últimas 24h). Dispensa configurar variável no Render;
+// TWILIO_ALERT_CONTENT_SID troca o template e o valor "off" desliga o uso de template.
+const TEMPLATE_SID_PADRAO = 'HX7fdb8c754371b816c0262a6f80c052fd';
+const CACHE_APROVADO_MS = 6 * 60 * 60 * 1000;
+const CACHE_PENDENTE_MS = 10 * 60 * 1000;
+let cacheTemplate = { sid: null, aprovado: false, checadoEm: 0 };
+
+async function templateAprovado() {
+  const sid = process.env.TWILIO_ALERT_CONTENT_SID || TEMPLATE_SID_PADRAO;
+  if (sid === 'off') return null;
+  const ttl = cacheTemplate.aprovado ? CACHE_APROVADO_MS : CACHE_PENDENTE_MS;
+  if (cacheTemplate.sid === sid && Date.now() - cacheTemplate.checadoEm < ttl) {
+    return cacheTemplate.aprovado ? sid : null;
+  }
+  let aprovado = false;
+  try {
+    const r = await axios.get(`https://content.twilio.com/v1/Content/${sid}/ApprovalRequests`, { auth: auth() });
+    const status = r.data && r.data.whatsapp && r.data.whatsapp.status;
+    aprovado = status === 'approved';
+    if (!aprovado) console.log(`[alertas] template ${sid} ainda não aprovado (status: ${status || 'desconhecido'}); usando texto livre`);
+  } catch (e) {
+    console.warn('[alertas] não consegui consultar o status do template:', e.message);
+  }
+  cacheTemplate = { sid, aprovado, checadoEm: Date.now() };
+  return aprovado ? sid : null;
+}
+
 async function enviar(to, anuncio, url) {
   const params = new URLSearchParams({ From: `whatsapp:${FROM()}`, To: `whatsapp:${to}` });
-  const contentSid = process.env.TWILIO_ALERT_CONTENT_SID;
+  const contentSid = await templateAprovado();
   const preco = Number(anuncio.preco).toLocaleString('pt-BR');
   if (contentSid) {
     params.set('ContentSid', contentSid);
@@ -123,4 +150,4 @@ async function processarAlertas() {
   }
 }
 
-module.exports = { processarAlertas };
+module.exports = { processarAlertas, enviar, templateAprovado };
