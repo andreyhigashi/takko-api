@@ -153,12 +153,6 @@ const MSG_ERROR =
   `❌ Tive um problema ao criar seu anúncio. Pode tentar de novo?\n` +
   `É só mandar as fotos outra vez.`;
 
-const MSG_MENU =
-  `Olá! 👋 O que você quer fazer?\n\n` +
-  `*1 - Alerta de carretilha* — te avisamos quando aparecer uma carretilha nova na Takko\n` +
-  `*2 - Anunciar* — publique seu equipamento de graça, sem cadastro\n\n` +
-  `Responda *1* ou *2*`;
-
 // ── webhook ───────────────────────────────────────────────────────────────────
 router.use(express.urlencoded({ extended: false }));
 
@@ -317,15 +311,6 @@ async function handleCancelCommand(from, state) {
 async function dispatch(from, text, imageUrls) {
   const state = conversations.get(from) || { step: 'new' };
 
-  // Cancelar alertas — funciona em qualquer estado (verificar antes do cancelar/reset)
-  if (text && /^cancelar alertas?$/i.test(text.trim())) {
-    await supabase.from('price_alerts').update({ active: false }).eq('phone', from);
-    await sendWhatsAppMessage(from,
-      `✅ Seus alertas foram cancelados. Se quiser reativar, mande *ALERTA* a qualquer momento.`
-    );
-    return;
-  }
-
   // Cancelar/reset — funciona em qualquer estado
   if (text) {
     const isCancel = /^cancelar(\s+\d+)?$/i.test(text.trim());
@@ -336,56 +321,16 @@ async function dispatch(from, text, imageUrls) {
     }
   }
 
-  // ALERTA — buyer quer ser notificado quando aparecer um produto
-  if (text && /^alerta\b/i.test(text.trim())) {
-    await handlePriceAlert(from, text.trim());
-    return;
-  }
-
-  // ── choosing_flow: buyer ou seller? ──
-  if (state.step === 'choosing_flow') {
+  // Sessões antigas do menu/alerta por WhatsApp (descontinuado: alerta só pelo site)
+  if (state.step === 'choosing_flow' || state.step === 'awaiting_alert_price') {
     if (imageUrls.length > 0) {
-      // Foto → iniciar fluxo seller diretamente
       await setConv(from, { step: 'waiting_product', imageUrls });
       await sendWhatsAppMessage(from, MSG_INTRO);
       await sendWhatsAppMessage(from, MSG_WAITING_PRODUCT);
-      return;
-    }
-    if (text === '1') {
-      // reusar alerta existente se já houver um ativo para evitar duplicatas
-      const { data: existing } = await supabase
-        .from('price_alerts')
-        .select('id')
-        .eq('phone', from)
-        .eq('keyword', 'carretilha')
-        .eq('active', true)
-        .maybeSingle();
-      let alertId = existing?.id;
-      if (!alertId) {
-        const { data, error } = await supabase
-          .from('price_alerts')
-          .insert({ phone: from, keyword: 'carretilha', max_price: null })
-          .select('id')
-          .single();
-        if (error) {
-          await sendWhatsAppMessage(from, `❌ Não consegui criar o alerta. Tente novamente.`);
-          return;
-        }
-        alertId = data.id;
-      }
-      await setConv(from, { step: 'awaiting_alert_price', keyword: 'carretilha', alertId });
-      await sendWhatsAppMessage(from,
-        `✅ Alerta de *carretilha* criado!\n\nQuer receber apenas alertas abaixo de um valor? Mande o preço máximo (ex: *500*) ou *pular* para receber todos.\n\n_Para cancelar seus alertas a qualquer momento, mande *CANCELAR ALERTAS*._`
-      );
-      return;
-    }
-    if (text === '2') {
+    } else {
       await setConv(from, { step: 'new' });
       await sendWhatsAppMessage(from, MSG_INTRO);
-      return;
     }
-    // Qualquer outro texto → reenviar menu
-    await sendWhatsAppMessage(from, MSG_MENU);
     return;
   }
 
@@ -502,35 +447,6 @@ async function dispatch(from, text, imageUrls) {
     }
   }
 
-  // ── awaiting_alert_price: aguarda preço de corte após criar alerta ──
-  if (state.step === 'awaiting_alert_price') {
-    const { keyword, alertId } = state;
-    if (text) {
-      if (/^pular$/i.test(text.trim())) {
-        await setConv(from, { step: 'new' });
-        await sendWhatsAppMessage(from,
-          `✅ Ok! Você vai receber todos os alertas de *${keyword}* 🎣\n\n_Para cancelar, mande *CANCELAR ALERTAS*._`
-        );
-        return;
-      }
-      const maxPrice = extractPrice(text);
-      if (maxPrice) {
-        await supabase.from('price_alerts').update({ max_price: maxPrice }).eq('id', alertId);
-        await setConv(from, { step: 'new' });
-        await sendWhatsAppMessage(from,
-          `✅ Configurado! Vou te avisar quando aparecer *${keyword}* até R$ ${maxPrice.toLocaleString('pt-BR')} 🎣\n\n_Para cancelar, mande *CANCELAR ALERTAS*._`
-        );
-        return;
-      }
-      // Texto não reconhecido → reinstruir
-      await sendWhatsAppMessage(from,
-        `Mande o preço máximo (ex: *500*) ou *pular* para receber todos os alertas de *${keyword}*.`
-      );
-      return;
-    }
-    return;
-  }
-
   // ── new / qualquer outro estado: precisa de foto para começar ──
   if (imageUrls.length > 0) {
     await setConv(from, { step: 'waiting_product', imageUrls });
@@ -538,10 +454,9 @@ async function dispatch(from, text, imageUrls) {
     return;
   }
 
-  // texto sem foto em estado 'new' → menu buyer/seller
+  // texto sem foto em estado 'new' → apresentação e pedido das fotos
   if (state.step === 'new' && text) {
-    await setConv(from, { step: 'choosing_flow' });
-    await sendWhatsAppMessage(from, MSG_MENU);
+    await sendWhatsAppMessage(from, MSG_INTRO);
     return;
   }
 
@@ -652,60 +567,6 @@ function extractPrice(text) {
 }
 
 // ── price alerts ─────────────────────────────────────────────────────────────
-
-// Parseia "ALERTA CARRETILHA 500" ou "ALERTA CARRETILHA"
-async function handlePriceAlert(from, text) {
-  // mensagens vindas do site trazem "[origem:xxx]"; nesse caso o número final faz parte do modelo, não é preço
-  const origemMatch = text.match(/\[origem:([\w-]+)\]/i);
-  const origem      = origemMatch ? origemMatch[1].toLowerCase() : null;
-  const cleanText   = text.replace(/\[origem:[\w-]+\]/i, '').trim();
-  const parts     = cleanText.replace(/^alerta\s*/i, '').trim().split(/\s+/).filter(Boolean);
-  const lastPart  = parts[parts.length - 1];
-  const priceHint = !origem && /^\d+$/.test(lastPart) ? parseInt(lastPart, 10) : null;
-  const rawKw     = priceHint !== null
-    ? parts.slice(0, -1).join(' ').toLowerCase()
-    : parts.join(' ').toLowerCase();
-
-  // sem produto → default carretilha
-  const keyword = rawKw || 'carretilha';
-
-  // dedup: reusar alerta ativo existente
-  const { data: existing } = await supabase
-    .from('price_alerts')
-    .select('id')
-    .eq('phone', from)
-    .eq('keyword', keyword)
-    .eq('active', true)
-    .maybeSingle();
-
-  let alertId = existing?.id;
-  if (!alertId) {
-    const { data: inserted, error } = await supabase
-      .from('price_alerts')
-      .insert({ phone: from, keyword, max_price: priceHint, origem })
-      .select('id')
-      .single();
-    if (error) {
-      console.error('[WA price_alert] erro ao salvar alerta:', error.message);
-      await sendWhatsAppMessage(from, `❌ Não consegui criar o alerta. Tente novamente.`);
-      return;
-    }
-    alertId = inserted.id;
-  }
-
-  console.log(`[WA price_alert] alerta phone=${from} keyword="${keyword}" max_price=${priceHint} id=${alertId}`);
-
-  if (priceHint !== null) {
-    await sendWhatsAppMessage(from,
-      `✅ Alerta criado! Vou te avisar quando aparecer *${keyword}* até R$ ${priceHint.toLocaleString('pt-BR')} na Takko 🎣`
-    );
-  } else {
-    await setConv(from, { step: 'awaiting_alert_price', keyword, alertId });
-    await sendWhatsAppMessage(from,
-      `✅ Alerta de *${keyword}* criado!\n\nQuer receber apenas alertas abaixo de um valor? Mande o preço máximo (ex: *500*) ou *pular* para receber todos.\n\n_Para cancelar, mande *CANCELAR ALERTAS*._`
-    );
-  }
-}
 
 // Notifica buyers com alertas que batem com o anúncio recém-publicado
 async function notifyPriceAlerts() {
