@@ -138,7 +138,7 @@ const MSG_CITY_INVALID =
   `Não entendi a cidade. Mande só o nome, ex: *São Paulo - SP*`;
 
 const MSG_RECEIVED =
-  `✅ Recebi tudo! Estou preparando seu anúncio — em breve estará no ar 🎣`;
+  `✅ Recebi tudo! Estou preparando seu anúncio 🎣`;
 
 const MSG_UNDER_REVIEW =
   `✅ Recebi tudo! Vamos conferir seu anúncio e, assim que estiver aprovado, te mando o link por aqui 🎣`;
