@@ -140,6 +140,9 @@ const MSG_CITY_INVALID =
 const MSG_RECEIVED =
   `✅ Recebi tudo! Estou preparando seu anúncio — em breve estará no ar 🎣`;
 
+const MSG_UNDER_REVIEW =
+  `✅ Recebi tudo! Vamos conferir seu anúncio e, assim que estiver aprovado, te mando o link por aqui 🎣`;
+
 const MSG_PUBLISHED = (titulo, preco, cidade, url) =>
   `🎉 *Seu anúncio está no ar!*\n\n` +
   `🎣 *${titulo}*\n` +
@@ -217,11 +220,37 @@ router.post('/', twilioSignature, async (req, res) => {
       return;
     }
 
+    await registrarOrigem(from, text);
     await dispatch(from, text, imageUrls);
   } catch (err) {
     console.error('[WA webhook]', err.message);
   }
 });
+
+// ── origem do vendedor (teste A/B da landing) ─────────────────────────────────
+// A landing /vender manda "(origem: codigo)" na mensagem inicial. Guardamos o código por telefone
+// para gravá-lo no anúncio quando o rascunho for criado.
+async function registrarOrigem(from, text) {
+  const m = (text || '').match(/\(origem:\s*([A-Za-z0-9_-]{1,60})\)/i);
+  if (!m) return;
+  try {
+    await supabase.from('bot_origens').upsert(
+      { phone: from.replace(/\D/g, ''), origem: m[1].toLowerCase(), created_at: new Date().toISOString() },
+      { onConflict: 'phone' }
+    );
+  } catch (e) {
+    console.warn('[WA origem] falha ao gravar origem:', e.message);
+  }
+}
+
+async function buscarOrigem(phoneDigits) {
+  try {
+    const { data } = await supabase.from('bot_origens').select('origem').eq('phone', phoneDigits).maybeSingle();
+    return data?.origem || null;
+  } catch (e) {
+    return null;
+  }
+}
 
 // ── fluxo do operador ─────────────────────────────────────────────────────────
 // Formatos: "{id} ok" | "{id} titulo: X" | "{id} preço: X" | "{id} cidade: X"
@@ -488,6 +517,7 @@ async function processSend(from, { imageUrls, produto, preco, cidade }) {
 
 async function saveAndPublish(from, listing) {
   const whatsapp = from.replace(/\D/g, '');
+  const origem   = await buscarOrigem(whatsapp);
 
   const { data, error } = await supabase
     .from('anuncios')
@@ -498,30 +528,58 @@ async function saveAndPublish(from, listing) {
       cidade:    listing.cidade || 'Brasil',
       whatsapp,
       imagens:   listing.imagens || [],
-      status:    'aprovado',
+      status:    'draft',
       utm_source:   'concierge_whatsapp',
       utm_medium:   'whatsapp',
       utm_campaign: 'concierge',
+      utm_content:  origem,
     })
     .select('id')
     .single();
 
   if (error) throw error;
 
-  const id  = data.id;
-  const url = `${SITE_URL}/anuncio/${id}?utm_source=twilio-seller&utm_medium=whatsapp&utm_campaign=publicacao`;
+  const id = data.id;
+  const sellerPhone = `+${whatsapp}`;
+  pendingApprovals.set(id, {
+    sellerPhone,
+    titulo: listing.titulo,
+    preco:  listing.preco,
+    cidade: listing.cidade || 'Brasil',
+  });
 
-  await sendWhatsAppMessage(from, MSG_PUBLISHED(listing.titulo, listing.preco, listing.cidade || 'Brasil', url));
-  await setConv(from, { step: 'new' });
+  await setConv(from, { step: 'awaiting_approval', listingId: id });
+  await sendWhatsAppMessage(from, MSG_UNDER_REVIEW);
 
-  // Notifica buyers com alertas que batem com o anúncio
-  await notifyPriceAlerts({ id, titulo: listing.titulo, preco: listing.preco, cidade: listing.cidade || 'Brasil' });
+  // Avisa o operador (e-mail com botão "Publicar agora"); o anúncio só vai ao ar depois da aprovação
+  try {
+    await sendDraftNotification({
+      id,
+      titulo: listing.titulo,
+      preco: listing.preco,
+      cidade: listing.cidade || 'Brasil',
+      sellerPhone,
+      approveUrl: approveUrl(id),
+    });
+  } catch (e) {
+    console.warn('[WA concierge] falha ao avisar o operador por e-mail:', e.message);
+  }
+  if (OPERATOR_NUMBER) {
+    try {
+      await sendWhatsAppMessage(
+        `+${OPERATOR_NUMBER}`,
+        `🔔 Novo rascunho #${id}: ${listing.titulo} — R$ ${Number(listing.preco).toLocaleString('pt-BR')} (${listing.cidade || 'Brasil'}).\nPara publicar, responda: *${id} ok*`
+      );
+    } catch (e) {
+      console.warn('[WA concierge] falha ao avisar o operador no WhatsApp:', e.message);
+    }
+  }
 
-  console.log(`[WA concierge] anúncio publicado diretamente id=${id} from=${from}`);
+  console.log(`[WA concierge] rascunho criado id=${id} from=${from} origem=${origem || '-'}`);
 }
 
 async function publishListing(listingId, approval, updates, operatorFrom) {
-  const patch = { status: null, ...updates };
+  const patch = { status: 'ativo', ...updates };
 
   const { error } = await supabase
     .from('anuncios')
