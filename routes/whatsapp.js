@@ -8,6 +8,8 @@ const { generateListing }                        = require('../services/listingG
 const { sendWhatsAppMessage }                    = require('../services/whatsappClient');
 const { twilioSignature }                        = require('../middleware/twilioSignature');
 const { sendDraftNotification, sendSellerReply } = require('../services/emailClient');
+const { tratarResposta }                         = require('../services/vendeuRespostas');
+const { enviarVendeu }                           = require('../services/vendeuEnvio');
 
 // ── estado em memória (cache) — persiste no Supabase ─────────────────────────
 // key: E.164 phone string → { step, imageUrls, produto, preco, listingId }
@@ -220,6 +222,17 @@ router.post('/', twilioSignature, async (req, res) => {
       return;
     }
 
+    // Respostas do Vendeu? (botões, 1/2/3) e PARAR: gravam no banco e não passam pelo robô de anúncios
+    const state = conversations.get(from) || { step: 'new' };
+    const acao = await tratarResposta(
+      { supabase, send: sendWhatsAppMessage },
+      { from, body: req.body, podeNumero: imageUrls.length === 0 && state.step === 'new' }
+    );
+    if (acao) {
+      if (acao === 'parar' && IN_PROGRESS_STEPS.includes(state.step)) await setConv(from, { step: 'new' });
+      return;
+    }
+
     await registrarOrigem(from, text);
     await dispatch(from, text, imageUrls);
   } catch (err) {
@@ -304,9 +317,11 @@ async function handleOperatorMessage(operatorFrom, text) {
 }
 
 // ── cancelamento pelo seller ──────────────────────────────────────────────────
+const IN_PROGRESS_STEPS = ['waiting_product', 'waiting_price', 'waiting_city', 'generating', 'confirming_price'];
+
 async function handleCancelCommand(from, state) {
   const whatsapp = from.replace(/\D/g, '');
-  const inProgress = ['waiting_product', 'waiting_price', 'waiting_city', 'generating', 'confirming_price'].includes(state.step);
+  const inProgress = IN_PROGRESS_STEPS.includes(state.step);
 
   if (inProgress) {
     await setConv(from, { step: 'new' });
@@ -644,6 +659,24 @@ router.post('/admin/test-notify', async (req, res) => {
   }
   await notifyPriceAlerts({ id, titulo, preco, cidade: cidade || 'Brasil' });
   res.json({ ok: true, msg: 'notifyPriceAlerts executado' });
+});
+
+// envia o Vendeu? (modelo takko_vendeu_status) de um anúncio e grava a pergunta.
+// body: { anuncio_id, telefone? (troca o destino, para teste), motivo? }
+router.post('/admin/vendeu', async (req, res) => {
+  if (!process.env.ADMIN_PASSWORD || req.headers['x-admin-password'] !== process.env.ADMIN_PASSWORD) {
+    return res.status(401).json({ ok: false, message: 'Não autorizado' });
+  }
+  const { anuncio_id, telefone, motivo } = req.body || {};
+  if (!anuncio_id) return res.status(400).json({ ok: false, message: 'Campo obrigatório: anuncio_id' });
+  try {
+    const r = await enviarVendeu({ supabase }, { anuncioId: anuncio_id, telefone, motivo: motivo || 'manual' });
+    res.status(r.ok ? 200 : r.status).json(r);
+  } catch (e) {
+    const detalhe = e.response?.data?.message || e.message;
+    console.error('[vendeu] erro ao enviar:', detalhe);
+    res.status(500).json({ ok: false, message: detalhe });
+  }
 });
 
 // endpoint de reset — só ativo em NODE_ENV=test (não chega em produção)
