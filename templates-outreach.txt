@@ -129,13 +129,13 @@ Usar SEMPRE que enviar o link da Takko dentro de uma conversa no chat
 permite isolá-los no analytics.
 
   FBM (Messenger):
-  https://takko-catch-clean.lovable.app/?utm_source=fbm-chat&utm_medium=chat&utm_campaign=seller-interest
+  https://takkofishing.com.br/?utm_source=fbm-chat&utm_medium=chat&utm_campaign=seller-interest
 
   OLX:
-  https://takko-catch-clean.lovable.app/?utm_source=olx-chat&utm_medium=chat&utm_campaign=seller-interest
+  https://takkofishing.com.br/?utm_source=olx-chat&utm_medium=chat&utm_campaign=seller-interest
 
   Instagram DM:
-  https://takko-catch-clean.lovable.app/?utm_source=ig-chat&utm_medium=chat&utm_campaign=seller-interest
+  https://takkofishing.com.br/?utm_source=ig-chat&utm_medium=chat&utm_campaign=seller-interest
 
 NUNCA usar o link limpo (sem UTM) em conversas de outreach.
 

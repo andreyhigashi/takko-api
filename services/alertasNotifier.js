@@ -6,7 +6,7 @@ const supabase = require('../lib/supabase');
 const SID  = () => process.env.TWILIO_ACCOUNT_SID;
 const AUTH = () => process.env.TWILIO_AUTH_TOKEN;
 const FROM = () => process.env.TWILIO_WHATSAPP_FROM;
-const SITE = () => process.env.SITE_URL || 'https://takko-catch-clean.lovable.app';
+const SITE = () => process.env.SITE_URL || 'https://takkofishing.com.br';
 
 const MAX_TENTATIVAS = 5;
 const INTERVALO_RETRY_MS = 6 * 60 * 60 * 1000;

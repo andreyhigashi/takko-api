@@ -20,7 +20,7 @@ app.use(express.json());
 app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.get('/sitemap.xml', async (req, res) => {
-  const SITE = process.env.SITE_URL || 'https://takko-catch-clean.lovable.app';
+  const SITE = process.env.SITE_URL || 'https://takkofishing.com.br';
   try {
     const r = await fetch(
       `${process.env.SUPABASE_URL}/rest/v1/anuncios?select=id,updated_at&status=in.(ativo,active,aprovado)&order=id.asc`,
@@ -44,7 +44,7 @@ app.use('/webhook/whatsapp', whatsappRouter);
 
 // ── links curtos para grupos WA (/r/:id/:grupo → anuncio com UTM) ──────────────
 app.get('/r/:id/:grupo', (req, res) => {
-  const SITE = process.env.SITE_URL || 'https://takko-catch-clean.lovable.app';
+  const SITE = process.env.SITE_URL || 'https://takkofishing.com.br';
   const { id, grupo } = req.params;
   console.log(`[click] id=${id} grupo=${grupo} ts=${new Date().toISOString()}`);
   const url = `${SITE}/anuncio/${id}?utm_source=wa-grupos&utm_medium=grupo_${grupo}&utm_campaign=lista_carretilhas&utm_content=${id}`;

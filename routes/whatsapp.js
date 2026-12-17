@@ -16,7 +16,7 @@ const conversations = new Map();
 // key: listingId → { sellerPhone, titulo, preco, cidade }
 const pendingApprovals = new Map();
 
-const SITE_URL        = process.env.SITE_URL || 'https://takko-catch-clean.lovable.app';
+const SITE_URL        = process.env.SITE_URL || 'https://takkofishing.com.br';
 const OPERATOR_NUMBER = (process.env.OPERATOR_WHATSAPP || '').replace(/\D/g, '');
 
 // ── persistência de sessão ────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ router.get('/approve/:id', async (req, res) => {
     <html><body style="font-family:sans-serif;max-width:400px;margin:60px auto;text-align:center">
       <h2 style="color:#0066cc">✅ Anúncio #${listingId} publicado!</h2>
       <p>${approval.titulo}</p>
-      <a href="https://takko-catch-clean.lovable.app/anuncio/${listingId}" style="color:#0066cc">Ver anúncio →</a>
+      <a href="${SITE_URL}/anuncio/${listingId}" style="color:#0066cc">Ver anúncio →</a>
     </body></html>
   `);
 });
