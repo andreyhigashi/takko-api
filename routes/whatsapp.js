@@ -679,6 +679,16 @@ router.post('/admin/vendeu', async (req, res) => {
   }
 });
 
+// fila do Vendeu?: chamado pelo pg_cron a cada minuto; envia só o que foi aprovado em vendeu_envios
+router.post('/vendeu/processar', async (req, res) => {
+  try {
+    res.json(await require('../services/vendeuFila').processarFilaVendeu({ supabase }));
+  } catch (e) {
+    console.error('[vendeu fila] processar:', e.message);
+    res.status(500).json({ ok: false, message: e.message });
+  }
+});
+
 // endpoint de reset — só ativo em NODE_ENV=test (não chega em produção)
 if (process.env.NODE_ENV === 'test') {
   router.post('/_test/reset', (req, res) => {
