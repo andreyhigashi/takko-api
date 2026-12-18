@@ -13,6 +13,7 @@ function fakeSupabase(tables = {}) {
     let payload = null;
     let order = null;
     let single = false;
+    let limit = null;
 
     const match = r => filters.every(f => f(r));
     const run = () => {
@@ -40,6 +41,7 @@ function fakeSupabase(tables = {}) {
       }
       let out = rows().filter(match).map(r => ({ ...r }));
       if (order) out.sort((a, b) => (a[order.col] < b[order.col] ? 1 : -1) * (order.asc ? -1 : 1));
+      if (limit !== null) out = out.slice(0, limit);
       if (single) return out.length ? { data: out[0], error: null } : { data: null, error: { message: 'not found' } };
       return { data: out, error: null };
     };
@@ -53,6 +55,8 @@ function fakeSupabase(tables = {}) {
       in: (c, vs) => { filters.push(r => vs.includes(r[c])); return q; },
       is: (c, v) => { filters.push(r => (r[c] ?? null) === v); return q; },
       gt: (c, v) => { filters.push(r => r[c] > v); return q; },
+      lt: (c, v) => { filters.push(r => r[c] < v); return q; },
+      limit: n => { limit = n; return q; },
       order: (col, o = {}) => { order = { col, asc: o.ascending !== false }; return q; },
       single: () => { single = true; return Promise.resolve(run()); },
       then: (res, rej) => Promise.resolve().then(run).then(res, rej),
